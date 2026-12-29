@@ -1,0 +1,991 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>L&amp;D Onboarding Tracker</title>
+<meta name="robots" content="noindex, nofollow">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: Software Finder L&D scorecard - confident, plain, calm.
+   IDEA: a team performance scorecard; departments as columns on a board.
+   PICTURE: KPI scorecard + completion-by-department bars on the Overview; the department board.
+   COLOUR and TYPE: brand dark green #072929, lime #B1FA63, white, light grey; Inter (brand font).
+   LAYOUT: dark green sidebar with the L&D mark and sections; light content area with white cards. */
+:root{color-scheme:light;
+ --green:#072929;--green2:#0e3b39;--green3:#1d5552;--lime:#b1fa63;--lime2:#8fd63f;--limeInk:#3d7a0c;
+ --bg:#f2f4f1;--card:#ffffff;--ink:#0b2524;--muted:#5d6f6d;--line:#e2e7e3;
+ --done:#3d7a0c;--donebg:#eafbd6;--prog:#9a5b00;--progbg:#fff2db;--not:#b3261e;--notbg:#fde8e6;--test:#7a5a00;--testbg:#fff6d6}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,Segoe UI,Arial,sans-serif;overflow-x:clip}
+h1{font-size:26px;line-height:1.15;margin:0;font-weight:800;letter-spacing:-.02em}
+h2{font-size:17px;margin:0 0 14px;font-weight:700}
+a{color:var(--limeInk)}
+.app{display:grid;grid-template-columns:250px minmax(0,1fr);min-height:100vh}
+/* Sidebar */
+.side{background:var(--green);color:#fff;padding:22px 16px;display:flex;flex-direction:column;gap:18px;position:sticky;top:0;height:100vh}
+.brand{display:flex;gap:12px;align-items:center;padding:0 6px}
+.brand svg{width:44px;height:44px;flex:none}
+.brand b{display:block;font-size:15px;line-height:1.2}.brand small{color:var(--lime);font-size:12px;font-weight:600}
+.nav{display:flex;flex-direction:column;gap:4px}
+.nav button{all:unset;cursor:pointer;display:flex;justify-content:space-between;align-items:center;padding:11px 12px;border-radius:10px;color:#cfe0de;font-weight:600;font-size:14.5px;min-height:22px}
+.nav button:hover{background:var(--green2);color:#fff}
+.nav button[aria-current=page]{background:var(--lime);color:var(--green)}
+.nav button:focus-visible{outline:3px solid var(--lime);outline-offset:2px}
+.nav .count{font-size:12px;background:rgba(255,255,255,.14);border-radius:10px;padding:1px 8px}
+.nav button[aria-current=page] .count{background:rgba(7,41,41,.15)}
+.side .foot{margin-top:auto;display:flex;flex-direction:column;gap:10px;font-size:13px;color:#cfe0de}
+.modepill{display:inline-flex;gap:6px;align-items:center;font-weight:700;font-size:13px;border-radius:20px;padding:4px 12px;align-self:flex-start}
+.modepill.preview{background:#2b4a48;color:#e5efee}.modepill.test{background:#5a4a12;color:#ffe9a6}.modepill.live{background:var(--lime);color:var(--green)}
+.side .upd{background:var(--lime);color:var(--green);border:0}
+/* Main */
+main{padding:26px clamp(16px,3vw,36px) 48px;max-width:1400px;width:100%}
+.head{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;margin-bottom:20px}
+.head p{margin:6px 0 0;color:var(--muted)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px}
+.grid{display:grid;gap:16px}
+.kpis{grid-template-columns:repeat(auto-fit,minmax(190px,1fr))}
+.kpi{position:relative;overflow:hidden}
+.kpi .n{font-size:34px;font-weight:800;line-height:1.05;letter-spacing:-.02em;margin-top:6px}
+.kpi .l{font-size:13px;color:var(--muted);font-weight:600}
+.kpi .s{font-size:13px;color:var(--muted);margin-top:4px}
+.kpi.hero{background:var(--green);color:#fff;border-color:var(--green)}.kpi.hero .l,.kpi.hero .s{color:#cfe0de}.kpi.hero .n{color:var(--lime)}
+.two{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr)}
+@media(max-width:1000px){.two{grid-template-columns:minmax(0,1fr)}}
+.barrow{display:grid;grid-template-columns:minmax(0,170px) minmax(0,1fr) auto;gap:12px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line);font-size:14px}
+.barrow:last-child{border-bottom:0}
+.track{height:12px;background:#edf1ee;border-radius:6px;overflow:hidden}.track i{display:block;height:100%;background:var(--lime2);border-radius:6px}
+.track.sm{height:7px;margin-top:6px}
+.num{font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right}
+.donut{display:flex;gap:20px;align-items:center;flex-wrap:wrap}
+.legend div{display:flex;gap:8px;align-items:center;font-size:14px;padding:3px 0}.legend i{width:12px;height:12px;border-radius:3px;display:inline-block}
+button,.btn{font:600 14.5px Inter,system-ui,sans-serif;min-height:44px;padding:0 18px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--lime2);outline-offset:2px}
+button.primary{background:var(--green);border-color:var(--green);color:#fff}
+button.lime{background:var(--lime);border-color:var(--lime);color:var(--green)}
+button:disabled{opacity:.55;cursor:default}
+input,select{font:16px Inter,system-ui,sans-serif;min-height:44px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:#fff;color:var(--ink);width:100%}
+label{font-size:13px;color:var(--muted);display:block;margin-bottom:4px;font-weight:600}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;align-items:end;margin-bottom:16px}
+.check{display:flex;gap:8px;align-items:center;font-size:14.5px;color:var(--ink);min-height:44px;font-weight:500}.check input{width:20px;min-height:20px}
+.quick{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}.quick button{min-height:36px;font-size:13.5px;padding:0 12px;border-radius:18px}
+.quick button[aria-pressed=true]{background:var(--green);color:#fff;border-color:var(--green)}
+.chip{display:inline-block;padding:2px 10px;border-radius:12px;font-size:12.5px;font-weight:700;white-space:nowrap}
+.c-done{background:var(--donebg);color:var(--done)}.c-prog{background:var(--progbg);color:var(--prog)}.c-not{background:var(--notbg);color:var(--not)}
+.c-test{background:var(--testbg);color:var(--test)}.c-grey{background:#eef1ef;color:var(--muted)}
+table{width:100%;border-collapse:collapse;font-size:14.5px}
+th{font-size:12.5px;color:var(--muted);font-weight:700;text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);text-transform:none}
+td{padding:11px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+tbody tr:hover{background:#fafcf9}
+.muted{color:var(--muted);font-size:13.5px}
+details summary{cursor:pointer;color:var(--limeInk);font-size:13.5px;font-weight:600}
+.courses div{display:flex;gap:8px;justify-content:space-between;padding:5px 0;border-bottom:1px dashed var(--line);font-size:13.5px}
+/* Department board */
+.board{display:flex;gap:14px;overflow-x:auto;padding-bottom:10px;scroll-snap-type:x proximity;align-items:flex-start}
+.col{flex:0 0 300px;background:#e9eee9;border-radius:14px;padding:12px;scroll-snap-align:start;max-height:75vh;display:flex;flex-direction:column}
+.col header{background:var(--green);color:#fff;border-radius:10px;padding:12px 14px;margin-bottom:10px}
+.col header b{display:block;font-size:15px}.col header small{color:#cfe0de;font-size:12.5px}
+.col header .track{background:rgba(255,255,255,.18);margin-top:8px;height:7px}.col header .track i{background:var(--lime)}
+.col .cards{overflow-y:auto;display:flex;flex-direction:column;gap:8px}
+.pcard{background:#fff;border-radius:10px;padding:12px;border:1px solid var(--line)}
+.pcard b{font-size:14.5px}.pcard .muted{font-size:12.5px}
+.group-h{font-size:13px;font-weight:800;color:var(--muted);text-transform:none;margin:22px 0 8px;display:flex;gap:8px;align-items:center}
+.group-h .chip{font-size:12px}
+.mode{border-radius:14px;padding:22px}
+.mode .big{font-size:38px;font-weight:800;line-height:1.05;margin:4px 0 6px}
+.mode.preview{background:#e9eee9}.mode.test{background:var(--testbg)}.mode.live{background:var(--donebg)}
+.seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:16px}
+.seg.two-b{grid-template-columns:repeat(2,minmax(0,1fr))}
+.seg button[aria-pressed=true]{background:var(--green);color:#fff;border-color:var(--green)}
+.kv{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 14px;font-size:14.5px}.kv dt{color:var(--muted)}.kv dd{margin:0;font-weight:600}
+.settings{grid-template-columns:repeat(auto-fit,minmax(200px,1fr));align-items:end}
+.tpl{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
+@media(max-width:1000px){.tpl{grid-template-columns:minmax(0,1fr)}}
+.editor{min-height:300px;border:1px solid var(--line);border-radius:10px;padding:14px;background:#fff;font-size:15px;line-height:1.6}
+.editor:focus{outline:3px solid var(--lime2);outline-offset:2px}
+.ph{background:var(--donebg);color:var(--done);border-radius:4px;padding:1px 6px;font-weight:700;white-space:nowrap}
+.toolbar{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}.toolbar button{min-height:38px;padding:0 12px;font-size:13.5px}.toolbar select{width:auto;min-height:38px;font-size:14px}
+iframe.preview{width:100%;height:720px;border:1px solid var(--line);border-radius:12px;background:#f4f5f7}
+.warn{color:var(--not);font-size:13.5px;font-weight:700}
+.banner{background:var(--green);color:#fff;border-radius:12px;padding:12px 16px;margin-bottom:16px;display:flex;gap:12px;align-items:center;font-weight:600}
+.banner .dot{width:10px;height:10px;border-radius:50%;background:var(--lime);animation:pulse 1.2s infinite}
+@keyframes pulse{50%{opacity:.3}}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--green);color:#fff;padding:12px 18px;border-radius:10px;font-weight:600;max-width:92vw;z-index:9}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.45);display:grid;place-items:center;padding:16px;z-index:8}
+.modal .card{max-width:520px;width:100%}
+.hidden{display:none!important}
+.scroll{overflow-x:auto}
+.empty{padding:28px;text-align:center;color:var(--muted)}
+ol.steps li{margin-bottom:6px}
+@media(max-width:900px){
+ .app{grid-template-columns:minmax(0,1fr)}
+ .side{position:static;height:auto;padding:14px 12px;gap:12px}
+ .nav{flex-direction:row;overflow-x:auto;gap:6px}.nav button{flex:none;padding:9px 12px}
+ .side .foot{margin-top:0;flex-direction:row;flex-wrap:wrap;align-items:center}
+}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;color:var(--muted)}.stack td:empty{display:none}.barrow{grid-template-columns:minmax(0,110px) minmax(0,1fr) auto}}
+body:not(.is-admin) .adminonly{display:none!important}
+#uTable select{width:auto;min-width:160px}#uTable td{white-space:nowrap}#uTable td:nth-child(2){white-space:normal}
+.adduser{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;align-items:end}
+.subtabs{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 18px}.subtabs button{border-radius:20px;min-height:40px}
+.subtabs button[aria-pressed=true]{background:var(--green);color:#fff;border-color:var(--green)}
+.who{color:#fff;font-weight:700;font-size:14px}.who small{display:block;color:#cfe0de;font-weight:500}
+.side .ghost{background:transparent;color:#fff;border-color:#2b4a48;min-height:36px;padding:0 12px}
+.creds{background:#f6f8f5;border:1px dashed var(--lime2);border-radius:10px;padding:12px;font-size:14px;white-space:pre-wrap;margin:10px 0}
+.xl{width:100%;border-collapse:separate;border-spacing:0;font-size:14px}
+.xl th{position:sticky;top:0;background:#f6f8f5;z-index:1;white-space:nowrap;padding:0;border-bottom:1px solid var(--line)}
+.xl th .hc{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:8px 6px 8px 10px}
+.xl th .fb{min-height:30px;height:30px;padding:0 8px;border-radius:7px;font-size:12px;background:#fff}
+.xl th .fb.on{background:var(--green);color:var(--lime);border-color:var(--green)}
+.xl td{padding:9px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+.xl td.wrap{white-space:normal;min-width:180px}
+.xlwrap{overflow:auto;max-height:70vh;border:1px solid var(--line);border-radius:10px}
+.fpop{position:absolute;z-index:20;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 32px rgba(7,41,41,.18);padding:12px;width:290px}
+.fpop .sorts{display:grid;gap:6px;margin-bottom:10px}.fpop .sorts button{min-height:36px;font-size:13.5px;text-align:left}
+.fpop .vals{max-height:230px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:4px 8px;margin:8px 0}
+.fpop .vals label{display:flex;gap:8px;align-items:center;font-size:13.5px;color:var(--ink);font-weight:500;margin:0;padding:4px 0;cursor:pointer}
+.fpop .vals input{width:16px;min-height:16px}
+.fpop .vals .cnt{margin-left:auto;color:var(--muted);font-size:12px}
+@media(prefers-reduced-motion:reduce){.banner .dot{animation:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<div class="app">
+<aside class="side">
+  <div class="brand">
+    <svg viewBox="45 0 480 480" aria-hidden="true"><circle cx="285" cy="240" r="240" fill="#0e3b39"/><path d="M388 95 L200 185 L395 245 Q350 170 388 95Z M178 212 L375 282 L190 372 Q225 290 178 212Z" fill="#b1fa63"/></svg>
+    <div><b>Learning &amp; Development</b><small>Onboarding tracker</small></div>
+  </div>
+  <nav class="nav hidden" id="nav" aria-label="Sections">
+    <button data-page="overview" aria-current="page">Overview</button>
+    <button data-page="departments">Departments <span class="count" id="nDept"></span></button>
+    <button data-page="upcoming">Upcoming emails <span class="count" id="nUp"></span></button>
+    <button data-page="report">Progress report</button>
+    <button data-page="sent">Sent emails <span class="count" id="nSent"></span></button>
+    <button data-page="admin" class="adminonly">Site administration</button>
+  </nav>
+  <div class="foot hidden" id="sideFoot">
+    <div class="who" id="whoami"></div>
+    <span class="modepill" id="modePill">…</span>
+    <span id="dataAge">Data from Moodle: –</span>
+    <button class="upd adminonly" id="updBtn" title="Fetch the latest progress from Moodle. Sends no emails.">Update from Moodle</button>
+    <div class="row"><button class="ghost" id="refreshBtn">Refresh</button><button class="ghost" id="pwBtn">Change password</button><button class="ghost" id="signOutBtn">Sign out</button></div>
+  </div>
+</aside>
+
+<main>
+  <div class="banner hidden" id="banner"><span class="dot"></span><span id="bannerText">Updating from Moodle…</span></div>
+
+  <!-- Sign in -->
+  <section id="connect" class="card hidden" style="max-width:460px;margin:8vh auto 24px">
+    <h1 style="margin-bottom:6px">Sign in</h1>
+    <p class="muted" style="margin-top:0">Learning &amp; Development onboarding tracker</p>
+    <form id="signInForm" novalidate>
+      <label for="siEmail">Work email</label><input id="siEmail" type="email" autocomplete="username" required>
+      <label for="siPass" style="margin-top:12px">Password</label><input id="siPass" type="password" autocomplete="current-password" required>
+      <div class="row" style="margin-top:16px"><button class="primary" id="signInBtn" type="submit">Sign in</button><span id="connectMsg" class="muted"></span></div>
+    </form>
+    <p class="muted" style="margin-bottom:0">Forgot your password, or need access? Ask the Learning &amp; Development team.</p>
+  </section>
+  <section id="notConfigured" class="card hidden" style="max-width:640px;margin:8vh auto">
+    <h1>Almost there</h1>
+    <p>This page isn't connected to Supabase yet. Open <b>index.html</b> on GitHub, find the two lines near the top that start with <code>const SUPABASE_URL</code> and <code>const SUPABASE_KEY</code>, and paste in your Project URL and Publishable key.</p>
+  </section>
+
+  <!-- Overview -->
+  <section id="page-overview" class="page hidden">
+    <div class="head"><div><h1>Onboarding overview</h1><p id="ovSub"></p></div></div>
+    <div class="grid kpis">
+      <div class="card kpi hero"><div class="l">Employees with pending courses</div><div class="n" id="kPend">–</div><div class="s" id="kPendS"></div></div>
+      <div class="card kpi"><div class="l">Overall completion</div><div class="n" id="kComp">–</div><div class="s" id="kCompS"></div><div class="track sm"><i id="kCompBar" style="width:0"></i></div></div>
+      <div class="card kpi"><div class="l">Courses not started</div><div class="n" id="kNot">–</div><div class="s" id="kNotS"></div></div>
+      <div class="card kpi"><div class="l">Emails due in the next 7 days</div><div class="n" id="kDue">–</div><div class="s" id="kDueS"></div></div>
+      <div class="card kpi"><div class="l">Emails sent to employees</div><div class="n" id="kSent">–</div><div class="s" id="kSentS"></div></div>
+    </div>
+    <div class="grid two" style="margin-top:16px">
+      <div class="card"><h2>Completion by department</h2><div id="ovDept"></div></div>
+      <div class="card"><h2>Course status</h2><div class="donut"><svg id="ovDonut" width="170" height="170" viewBox="0 0 42 42" role="img" aria-label="Course status"></svg><div class="legend" id="ovLegend"></div></div></div>
+    </div>
+    <div class="grid two" style="margin-top:16px">
+      <div class="card"><h2>Courses most often unfinished</h2><div id="ovCourses"></div></div>
+      <div class="card"><h2>Next emails</h2><div id="ovNext"></div><div style="margin-top:10px"><button data-go="upcoming">See all upcoming emails</button></div></div>
+    </div>
+  </section>
+
+  <!-- Departments -->
+  <section id="page-departments" class="page hidden">
+    <div class="head"><div><h1>Departments</h1><p>Employees with unfinished onboarding courses, grouped by department. Least progress first.</p></div></div>
+    <div class="filters">
+      <div><label for="dSearch">Search</label><input id="dSearch" placeholder="Name or course"></div>
+      <div><label for="dFrom">Joined from</label><input id="dFrom" type="date"></div>
+      <div><label for="dTo">Joined to</label><input id="dTo" type="date"></div>
+      <div><label class="check"><input type="checkbox" id="dAll"> Also show people who have finished</label></div>
+    </div>
+    <div class="quick" id="deptJump" aria-label="Jump to a department"></div>
+    <div class="board" id="board"></div>
+  </section>
+
+  <!-- Upcoming -->
+  <section id="page-upcoming" class="page hidden">
+    <div class="head"><div><h1>Upcoming emails</h1><p id="upSub"></p></div></div>
+    <div class="filters">
+      <div><label for="uSearch">Search</label><input id="uSearch" placeholder="Name or email"></div>
+      <div><label for="uDept">Department</label><select id="uDept"></select></div>
+    </div>
+    <div id="upList"></div>
+  </section>
+
+  <!-- Progress report -->
+  <section id="page-report" class="page hidden">
+    <div class="head"><div><h1>Progress report</h1><p id="pNote"></p></div><button class="lime adminonly" id="pUpd">Update from Moodle now</button></div>
+    <div class="quick" id="pQuick" role="group" aria-label="Date range">
+      <button data-range="7">Last 7 days</button><button data-range="30">Last 30 days</button>
+      <button data-range="90">Last 3 months</button><button data-range="month">This month</button><button data-range="all" aria-pressed="true">All time</button>
+    </div>
+    <div class="filters">
+      <div><label for="pFrom">Course assigned from</label><input id="pFrom" type="date"></div>
+      <div><label for="pDept">Department</label><select id="pDept"></select></div>
+      <div><label for="pStatus">Show</label><select id="pStatus">
+        <option value="unfinished" selected>Unfinished only</option><option value="notstarted">Not started only</option>
+        <option value="inprogress">In progress only</option><option value="done">Completed only</option><option value="">All courses</option></select></div>
+      <div><label for="pSearch">Search</label><input id="pSearch" placeholder="Name, email or course"></div>
+      <div><label class="check"><input type="checkbox" id="pLeft"> Include people who have left</label></div>
+    </div>
+    <div class="grid kpis" style="margin-bottom:16px">
+      <div class="card kpi"><div class="l">Employees</div><div class="n" id="pEmp">–</div></div>
+      <div class="card kpi"><div class="l">Courses assigned</div><div class="n" id="pCourses">–</div></div>
+      <div class="card kpi"><div class="l">Completed</div><div class="n" id="pDone">–</div></div>
+      <div class="card kpi"><div class="l">In progress</div><div class="n" id="pProg">–</div></div>
+      <div class="card kpi"><div class="l">Not started</div><div class="n" id="pNot">–</div></div>
+    </div>
+    <div class="card">
+      <div class="row" style="justify-content:space-between;margin-bottom:10px"><span class="muted" id="pCount"></span>
+        <div class="row"><button id="pClear" class="hidden">Clear column filters</button><button id="pDl">Download as CSV</button></div></div>
+      <p class="muted" style="margin:0 0 10px">Use the ▾ button on any column to sort it or pick which values to show, like filters in Excel.</p>
+      <div class="xlwrap"><table class="xl" id="pTable"><thead></thead><tbody></tbody></table></div>
+      <div style="margin-top:10px"><button id="pMore" class="hidden">Show more rows</button></div>
+    </div>
+  </section>
+
+  <!-- Sent -->
+  <section id="page-sent" class="page hidden">
+    <div class="head"><div><h1>Sent emails</h1><p>Every email the system has sent, newest first.</p></div></div>
+    <div class="filters">
+      <div><label for="sSearch">Search</label><input id="sSearch" placeholder="Name or email"></div>
+      <div><label for="sDept">Department</label><select id="sDept"></select></div>
+      <div><label for="sMode">Sent to</label><select id="sMode"><option value="live">Employees (live)</option><option value="test">Me (test emails)</option><option value="">Both</option></select></div>
+      <div><label for="sType">Type</label><select id="sType"><option value="">All types</option><option value="reminder">Reminders</option><option value="congratulations">Congratulations</option></select></div>
+      <div><button id="dlBtn" style="width:100%">Download as CSV</button></div>
+    </div>
+    <div class="card"><table class="stack" id="sTable"><thead><tr><th>Date</th><th>Employee</th><th>Department</th><th>Email</th><th>Type</th><th class="num">Courses done</th><th>Sent to</th></tr></thead><tbody></tbody></table></div>
+  </section>
+
+  <!-- Site administration (admins only) -->
+  <section id="page-admin" class="page hidden">
+    <div class="head"><div><h1>Site administration</h1><p>Only administrators can see this. Changes to emails apply from the next run.</p></div></div>
+    <div class="subtabs" role="group" aria-label="Administration sections">
+      <button data-sub="controls" aria-pressed="true">Controls &amp; settings</button>
+      <button data-sub="templates" aria-pressed="false">Email templates</button>
+      <button data-sub="users" aria-pressed="false">Users &amp; access</button>
+    </div>
+    <div id="sub-controls">
+    <div class="grid two">
+      <div class="card mode" id="modeCard">
+        <div class="muted">Emails are currently in</div>
+        <div class="big" id="modeBig">…</div>
+        <div id="modeText"></div>
+        <div class="seg" role="group" aria-label="Mode">
+          <button data-mode="preview">Preview</button><button data-mode="test">Test</button><button data-mode="live">Live</button>
+        </div>
+      </div>
+      <div class="card">
+        <h2>Daily schedule</h2>
+        <dl class="kv"><dt>Daily run</dt><dd id="schedState">…</dd><dt>Last run</dt><dd id="lastRun">…</dd><dt>Next run</dt><dd id="nextRun">…</dd></dl>
+        <div class="row" style="margin-top:16px"><button class="primary" id="runBtn" title="Runs the full daily check now, including sending any emails that are due in the current mode.">Run full check now</button><button id="pauseBtn">Pause daily run</button></div>
+        <p class="muted" style="margin-bottom:0">"Run full check now" also sends any emails that are due, in the current mode. To only refresh the data, use "Update from Moodle".</p>
+      </div>
+    </div>
+    <div class="card" style="margin-top:16px">
+      <h2>Settings</h2>
+      <div class="grid settings">
+        <div><label for="sStart">Include people who joined on or after</label><input id="sStart" type="date"></div>
+        <div><label for="sDays">Days before the email</label><input id="sDays" type="number" min="0" max="60"></div>
+        <div><label for="sTest">Test emails go to</label><input id="sTest" type="email"></div>
+        <div><label for="sSummary">Daily summary to (optional)</label><input id="sSummary" type="email" placeholder="leave empty for none"></div>
+        <div><label for="sCutoff">Dashboard: count courses assigned before this date as complete</label><input id="sCutoff" type="date"></div>
+        <div><button class="primary" id="saveBtn" style="width:100%">Save settings</button></div>
+      </div>
+    </div>
+    <div class="card" style="margin-top:16px">
+      <h2>Run history</h2>
+      <table class="stack" id="rTable"><thead><tr><th>When</th><th>Type</th><th>Result</th><th></th></tr></thead><tbody></tbody></table>
+    </div>
+  </div>
+    <div id="sub-templates" class="hidden">
+    <div class="seg two-b" role="group" aria-label="Which email" style="max-width:360px;margin:0 0 14px">
+      <button data-tpl="reminder" aria-pressed="true">Reminder</button><button data-tpl="congratulations" aria-pressed="false">Congratulations</button>
+    </div>
+    <div class="tpl">
+      <div class="card">
+        <label for="tSubject">Subject line</label><input id="tSubject">
+        <div class="toolbar">
+          <button data-cmd="bold"><b>B</b> Bold</button><button data-cmd="italic"><i>I</i> Italic</button>
+          <select id="tField" aria-label="Insert a detail"><option value="">Insert a detail…</option>
+            <option value="firstname">First name</option><option value="fullname">Full name</option>
+            <option value="company">Company name</option><option value="assigneddate">Date first course assigned</option>
+            <option value="duedate">Two-week date</option><option value="completed">Courses completed</option>
+            <option value="total">Total courses</option><option value="pending">Courses not finished</option>
+            <option value="coursetable">Course table (all courses)</option><option value="pendingtable">Course table (unfinished only)</option></select>
+        </div>
+        <div id="tBody" class="editor" contenteditable="true" aria-label="Email text"></div>
+        <p class="muted">Green boxes fill in automatically for each person. You can move or delete them.</p>
+        <p class="warn hidden" id="tWarn">This email has no course table. Add one with "Insert a detail…" if you want people to see their courses.</p>
+        <div class="row"><button class="primary" id="tSave">Save this email</button><button id="tUndo">Undo my changes</button><span class="muted" id="tMsg"></span></div>
+      </div>
+      <div><iframe class="preview" id="tPreview" title="Email preview"></iframe></div>
+    </div>
+  </div>
+    <div id="sub-users" class="hidden">
+      <div class="grid">
+        <div class="card">
+          <h2>People with access</h2>
+          <p class="muted" style="margin-top:-6px">Viewers see the dashboard. Administrators also see Site administration.</p>
+          <div class="scroll"><table id="uTable"><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Last signed in</th><th></th></tr></thead><tbody></tbody></table></div>
+        </div>
+        <div class="card">
+          <h2>Give someone access</h2>
+          <div class="adduser">
+            <div><label for="nuName">Name</label><input id="nuName" autocomplete="off"></div>
+            <div><label for="nuEmail">Work email</label><input id="nuEmail" type="email" autocomplete="off"></div>
+            <div><label for="nuRole">Role</label><select id="nuRole"><option value="viewer">Viewer</option><option value="admin">Administrator</option></select></div>
+            <div><label for="nuPass">Temporary password</label><div class="row" style="flex-wrap:nowrap"><input id="nuPass" autocomplete="off"><button id="nuGen" type="button" style="flex:none">Make one</button></div></div>
+            <div><button class="primary" id="nuAdd">Give access</button> <span class="muted" id="nuMsg"></span></div>
+          </div>
+          <div id="nuCreds" class="hidden"><div class="creds" id="nuCredsText"></div><button id="nuCopy">Copy these details</button></div>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+</div>
+
+<div class="modal hidden" id="liveModal"><div class="card">
+  <h2>Switch to Live?</h2>
+  <p>From the next run, real emails go to <b>employees</b>. Everyone who joined on or after <b id="liveStart"></b> and has reached their two-week mark will get their email.</p>
+  <p id="liveWarn" class="muted"></p>
+  <label for="liveConfirm">Type LIVE to confirm</label><input id="liveConfirm" autocomplete="off">
+  <div class="row" style="margin-top:14px"><button class="primary" id="liveYes" disabled>Switch to Live</button><button id="liveNo">Cancel</button></div>
+</div></div>
+<div class="modal hidden" id="pwModal"><div class="card">
+  <h2 id="pwTitle">Change your password</h2>
+  <p class="muted" id="pwFor"></p>
+  <label for="pwNew">New password (at least 8 characters)</label><input id="pwNew" type="password" autocomplete="new-password">
+  <label for="pwNew2" style="margin-top:10px">Type it again</label><input id="pwNew2" type="password" autocomplete="new-password">
+  <div class="row" style="margin-top:14px"><button class="primary" id="pwSave">Save password</button><button id="pwCancel">Cancel</button><span class="muted" id="pwMsg"></span></div>
+</div></div>
+<div class="toast hidden" id="toast" role="status"></div>
+<div class="fpop hidden" id="fpop" role="dialog" aria-label="Column filter"></div>
+
+<script>
+{
+// ====== YOUR SUPABASE PROJECT (Supabase > Project Settings > API Keys / Data API) ======
+const SUPABASE_URL = "https://bogpmsllgrzjqplagtiy.supabase.co";      // looks like https://abcdefgh.supabase.co
+const SUPABASE_KEY = "sb_publishable_u861p5olt2ZadBrMuWb_HA__k5W2pZ3";  // starts with sb_publishable_  (safe to be public)
+// ==========================================================================================
+const store = { get(k){ try { return localStorage.getItem(k) } catch(e){ return null } },
+                set(k,v){ try { localStorage.setItem(k,v) } catch(e){} }, del(k){ try { localStorage.removeItem(k) } catch(e){} } };
+const SB_URL = store.get("od_test_url") || SUPABASE_URL, SB_KEY = store.get("od_test_key") || SUPABASE_KEY;
+const configured = /^https?:\/\//.test(SB_URL) && !/PASTE_/.test(SB_KEY);
+const sbc = configured && window.supabase ? window.supabase.createClient(SB_URL, SB_KEY) : null;
+let me = null, isAdmin = false, settings = {}, scheduleOn = true;
+let vars = {}, sent = [], status = [], statusMeta = {}, runs = [], progress = [], progressRaw = [], progressMeta = "";
+// Department spellings: variants are merged ("and" = "&", Fulfillment = Fulfilment). Preferred spellings:
+const DEPT_NAMES = { "client fulfilment & strategic partnership": "Client Fulfilment & Strategic Partnership" };
+const deptKey = d => String(d||"").toLowerCase().replace(/\band\b/g, "&").replace(/fulfillment/g, "fulfilment").replace(/\s+/g, " ").trim();
+const deptSeen = {};
+function normDept(d) { if (!d) return ""; const k = deptKey(d); if (DEPT_NAMES[k]) return DEPT_NAMES[k]; return deptSeen[k] || (deptSeen[k] = String(d).trim()); }
+const cutoff = () => settings.dashboard_cutoff || "2026-12-01";
+// Courses assigned before the cut-off date count as complete; the progress report only lists courses from the cut-off on.
+function prepareProgress() {
+  const c = cutoff();
+  progress = progressRaw.map(r => { const o = { ...r, department: normDept(r.department) };
+    if (o.course_assigned && o.course_assigned < c && o.status !== "Completed") { o.status = "Completed"; o.progress = "100"; o.assumed = "yes"; }
+    return o; });
+}
+const $ = id => document.getElementById(id);
+const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const toast = (msg, ms=3800) => { const t=$("toast"); t.textContent=msg; t.classList.remove("hidden"); clearTimeout(toast.t); toast.t=setTimeout(()=>t.classList.add("hidden"),ms); };
+const nice = d => { if(!d) return "–"; const x=new Date(d.length===10? d+"T00:00:00": d); return isNaN(x)? d : x.toLocaleDateString(undefined,{day:"numeric",month:"short",year:"numeric"}); };
+const niceTime = d => { const x=new Date(d); return isNaN(x)? "–" : x.toLocaleString(undefined,{day:"numeric",month:"short",hour:"numeric",minute:"2-digit"}); };
+const todayISO = () => { const d=new Date(); return new Date(d - d.getTimezoneOffset()*6e4).toISOString().slice(0,10); };
+const plusDays = (iso, n) => { const d=new Date(iso+"T00:00:00"); d.setDate(d.getDate()+n); return new Date(d - d.getTimezoneOffset()*6e4).toISOString().slice(0,10); };
+const pctOf = (a,b) => b ? Math.round(100*a/b) : 0;
+const STAT = { "Completed":"c-done", "In progress":"c-prog", "Not started":"c-not" };
+
+// ---------- Supabase helpers ----------
+async function api(action, payload = {}) {
+  const { data, error } = await sbc.functions.invoke("admin-api", { body: { action, ...payload } });
+  if (error) { let msg = error.message; try { const j = await error.context.json(); msg = j.error || msg; } catch (e) {} throw new Error(msg); }
+  if (data && data.error) throw new Error(data.error);
+  return data;
+}
+async function fetchAll(table, order) {
+  const out = []; const size = 1000;
+  for (let from = 0; ; from += size) {
+    let q = sbc.from(table).select("*").range(from, from + size - 1);
+    if (order) q = q.order(order[0], { ascending: order[1] }).order("id", { ascending: true });
+    const { data, error } = await q;
+    if (error) throw new Error(`Couldn't load ${table}: ${error.message}`);
+    out.push(...data); if (data.length < size) break;
+  }
+  return out;
+}
+const str = v => v === null || v === undefined ? "" : String(v);
+async function loadAll() {
+  $("refreshBtn").disabled = true;
+  try {
+    const [meta, sets, pr, st, sl] = await Promise.all([
+      sbc.from("run_meta").select("*").eq("id", 1).maybeSingle().then(r => r.data),
+      sbc.from("app_settings").select("*").then(r => r.data || []),
+      fetchAll("progress", ["course_assigned", false]), fetchAll("joiner_status", ["email_due", true]), fetchAll("sent_log", ["sent_on", false])]);
+    settings = Object.fromEntries(sets.map(x => [x.key, x.value]));
+    statusMeta = meta ? { run_date: str(meta.run_date), mode: meta.mode || "", start_from: str(meta.start_from) } : {};
+    progressMeta = statusMeta.run_date || "";
+    progressRaw = pr.map(r => ({ name: str(r.name), email: str(r.email), department: str(r.department), course: str(r.course),
+      account_created: str(r.account_created), course_assigned: str(r.course_assigned), progress: str(r.progress), status: str(r.status),
+      left_company: r.left_company ? "yes" : "no" }));
+    status = st.map(r => ({ name: str(r.name), email: str(r.email), department: normDept(str(r.department)), first_course: str(r.first_course),
+      email_due: str(r.email_due), completed: str(r.completed), total: str(r.total), pending_courses: str(r.pending_courses),
+      status: str(r.status), emailed_type: str(r.emailed_type), emailed_on: str(r.emailed_on) }));
+    sent = sl.map(r => ({ date: str(r.sent_on), email: str(r.email), name: str(r.name), email_type: str(r.email_type), mode: str(r.mode),
+      completed: str(r.completed), total: str(r.total) }));
+    prepareProgress();
+    if (isAdmin) await loadAdmin(true);
+    showApp(); renderAll();
+  } catch (e) { toast(e.message, 7000); }
+  finally { $("refreshBtn").disabled = false; }
+}
+async function loadAdmin(quiet) {
+  try { const o = await api("overview"); vars = o.vars || {}; scheduleOn = !!o.schedule_on; runs = o.runs || []; }
+  catch (e) { if (!quiet) throw e; toast("Site administration couldn't reach GitHub: " + e.message, 8000); }
+}
+
+// ---------- shared helpers ----------
+function activeRows() { return progress.filter(r => r.left_company !== "yes"); }
+function groupBy(rows) {
+  const by = new Map();
+  for (const r of rows) { if (!by.has(r.email)) by.set(r.email, { name:r.name, email:r.email, department:r.department||"No department",
+    joined:r.account_created, left:r.left_company==="yes", courses:[] }); by.get(r.email).courses.push(r); }
+  return [...by.values()].map(g => ({ ...g, done:g.courses.filter(c=>c.status==="Completed").length,
+    notStarted:g.courses.filter(c=>c.status==="Not started").length, total:g.courses.length }));
+}
+const deptOf = (() => { let map=null, src=null; return email => { if (src!==progress){ src=progress; map=new Map(progress.map(r=>[r.email, r.department])); } return map.get(email) || ""; }; })();
+function fillSelect(id, values, allLabel) {
+  const sel = $(id), cur = sel.value;
+  sel.innerHTML = `<option value="">${allLabel}</option>` + values.map(d => `<option>${esc(d)}</option>`).join("");
+  sel.value = values.includes(cur) ? cur : "";
+}
+function courseList(courses) {
+  const list = courses.slice().sort((a,b) => (a.status===b.status?0:(a.status==="Completed"?1:(b.status==="Completed"?-1:a.status.localeCompare(b.status)))) || a.course.localeCompare(b.course));
+  return `<div class="courses">${list.map(c => `<div><span>${esc(c.course)}<span class="muted"> · ${esc(nice(c.course_assigned))}</span></span>
+    ${c.assumed ? `<span class="chip c-grey" title="Assigned before ${esc(nice(cutoff()))}, counted as complete">Counted complete</span>` : `<span class="chip ${STAT[c.status]||"c-grey"}">${esc(c.status)}${c.status==="In progress" && c.progress ? " "+esc(c.progress)+"%" : ""}</span>`}</div>`).join("")}</div>`;
+}
+function upcomingRows() {
+  return status.filter(s => !/^sent|^already/.test(s.status)).sort((a,b) => a.email_due.localeCompare(b.email_due));
+}
+
+function currentMode() {
+  const yes = v => /^(yes|true|1|on)$/i.test((v||"").trim());
+  if (!isAdmin || !Object.keys(vars).length) return ["preview","test","live"].includes(statusMeta.mode) ? statusMeta.mode : "preview";
+  if (yes(vars.PREVIEW_ONLY)) return "preview";
+  return (vars.TEST_MODE === undefined || yes(vars.TEST_MODE)) ? "test" : "live";
+}
+const MODES = {
+  preview: ["Preview", "Nothing is sent. Each run only lists who would get which email."],
+  test: ["Test", "Real emails are sent, but all of them go to your test address, not to employees."],
+  live: ["Live", "Emails go to employees automatically on their two-week mark."]
+};
+
+function renderAll() {
+  const mode = currentMode();
+  $("modePill").className = "modepill " + mode; $("modePill").textContent = MODES[mode][0] + " mode";
+  $("dataAge").textContent = "Data from Moodle: " + (progressMeta ? nice(progressMeta) : "not yet");
+  const depts = [...new Set(progress.map(r=>r.department).filter(Boolean))].sort();
+  fillSelect("pDept", depts, "All departments"); fillSelect("uDept", depts, "All departments"); fillSelect("sDept", depts, "All departments");
+  const pendingGroups = groupBy(activeRows()).filter(g => g.done < g.total);
+  $("nDept").textContent = pendingGroups.length || ""; $("nUp").textContent = upcomingRows().length || "";
+  $("nSent").textContent = sent.filter(s=>s.mode==="live").length || "";
+  renderOverview(); renderBoard(); renderUpcoming(); renderReport(); renderSent(); if (isAdmin) renderControls();
+}
+
+// ---------- Overview ----------
+function renderOverview() {
+  const rows = activeRows(), groups = groupBy(rows), pending = groups.filter(g => g.done < g.total);
+  const n = s => rows.filter(c => c.status === s).length;
+  $("ovSub").textContent = progressMeta ? `Onboarding courses across ${groups.length} active employees · data from Moodle, ${nice(progressMeta)} · courses assigned before ${nice(cutoff())} count as complete` : "Data appears after the first update from Moodle.";
+  $("kPend").textContent = pending.length; $("kPendS").textContent = `of ${groups.length} employees`;
+  const comp = pctOf(n("Completed"), rows.length);
+  $("kComp").textContent = rows.length ? comp + "%" : "–"; $("kCompS").textContent = `${n("Completed")} of ${rows.length} courses done`; $("kCompBar").style.width = comp + "%";
+  $("kNot").textContent = n("Not started"); $("kNotS").textContent = `${n("In progress")} more in progress`;
+  const in7 = plusDays(todayISO(), 7), up = upcomingRows();
+  $("kDue").textContent = up.filter(s => s.email_due <= in7).length; $("kDueS").textContent = `${up.length} new joiners waiting in total`;
+  const live = sent.filter(s=>s.mode==="live");
+  $("kSent").textContent = live.length; $("kSentS").textContent = `${live.filter(s=>s.email_type==="reminder").length} reminders · ${live.filter(s=>s.email_type==="congratulations").length} congratulations`;
+  // dept bars
+  const by = new Map();
+  for (const r of rows) { const d = r.department || "No department"; if (!by.has(d)) by.set(d, {t:0,c:0,p:new Set()}); const o=by.get(d); o.t++; if (r.status==="Completed") o.c++; else o.p.add(r.email); }
+  const drows = [...by.entries()].map(([d,o]) => ({d, pct:pctOf(o.c,o.t), pend:o.p.size})).sort((a,b)=>a.pct-b.pct);
+  $("ovDept").innerHTML = drows.length ? drows.map(x => `<div class="barrow"><span>${esc(x.d)}</span><div class="track"><i style="width:${x.pct}%"></i></div>
+    <span class="num"><b>${x.pct}%</b> <span class="muted">· ${x.pend} pending</span></span></div>`).join("") : '<div class="empty">No data yet.</div>';
+  // donut
+  const parts = [["Completed", n("Completed"), "#8fd63f"], ["In progress", n("In progress"), "#f2b440"], ["Not started", n("Not started"), "#e0675e"]];
+  const total = rows.length || 1; let off = 25;
+  $("ovDonut").innerHTML = `<circle cx="21" cy="21" r="15.9" fill="none" stroke="#edf1ee" stroke-width="6"/>` + parts.map(([l,v,c]) => {
+    const len = 100*v/total, seg = `<circle cx="21" cy="21" r="15.9" fill="none" stroke="${c}" stroke-width="6" stroke-dasharray="${len} ${100-len}" stroke-dashoffset="${off}"/>`; off -= len; return seg; }).join("")
+    + `<text x="21" y="21" text-anchor="middle" font-size="7" font-weight="800" fill="#0b2524" font-family="Inter">${rows.length? comp+"%":"–"}</text><text x="21" y="27" text-anchor="middle" font-size="3" fill="#5d6f6d" font-family="Inter">complete</text>`;
+  $("ovLegend").innerHTML = parts.map(([l,v,c]) => `<div><i style="background:${c}"></i>${l}<b style="margin-left:auto;padding-left:14px">${v}</b></div>`).join("");
+  // courses most unfinished
+  const cs = new Map(); for (const r of rows) { if (!cs.has(r.course)) cs.set(r.course,{t:0,u:0}); const o=cs.get(r.course); o.t++; if (r.status!=="Completed") o.u++; }
+  const top = [...cs.entries()].map(([c,o])=>({c,u:o.u,t:o.t})).filter(x=>x.u).sort((a,b)=>b.u-a.u).slice(0,6);
+  const mx = Math.max(1, ...top.map(x=>x.u));
+  $("ovCourses").innerHTML = top.length ? top.map(x => `<div class="barrow"><span>${esc(x.c)}</span><div class="track"><i style="width:${pctOf(x.u,mx)}%;background:#e0675e"></i></div><span class="num"><b>${x.u}</b> <span class="muted">of ${x.t}</span></span></div>`).join("") : '<div class="empty">Every course is complete.</div>';
+  const nx = up.slice(0,6);
+  $("ovNext").innerHTML = nx.length ? nx.map(s => `<div class="barrow" style="grid-template-columns:minmax(0,1fr) auto"><span><b>${esc(s.name)}</b><div class="muted">${esc(s.department||deptOf(s.email)||"")} · ${s.completed} of ${s.total} done</div></span><span class="num">${esc(nice(s.email_due))}<div>${expectChip(s)}</div></span></div>`).join("") : '<div class="empty">No emails waiting.</div>';
+}
+function expectChip(s) { return +s.completed >= +s.total && +s.total > 0 ? '<span class="chip c-done">Congratulations</span>' : '<span class="chip c-prog">Reminder</span>'; }
+
+// ---------- Departments board ----------
+function renderBoard() {
+  const q = $("dSearch").value.toLowerCase().trim(), from = $("dFrom").value, to = $("dTo").value, all = $("dAll").checked;
+  let groups = groupBy(activeRows()).filter(g => (!from || g.joined >= from) && (!to || g.joined <= to));
+  if (q) groups = groups.filter(g => (g.name+" "+g.email+" "+g.courses.map(c=>c.course).join(" ")).toLowerCase().includes(q));
+  const byDept = new Map();
+  for (const g of groups) { if (!byDept.has(g.department)) byDept.set(g.department, []); byDept.get(g.department).push(g); }
+  const cols = [...byDept.entries()].map(([d, list]) => {
+    const pend = list.filter(g => g.done < g.total), shown = (all ? list : pend).sort((a,b) => pctOf(a.done,a.total) - pctOf(b.done,b.total));
+    const t = list.reduce((s,g)=>s+g.total,0), c = list.reduce((s,g)=>s+g.done,0);
+    return { d, shown, pend:pend.length, pct:pctOf(c,t) };
+  }).filter(c => c.shown.length).sort((a,b) => b.pend - a.pend || a.d.localeCompare(b.d));
+  $("deptJump").innerHTML = cols.map((c,i) => `<button data-col="${i}">${esc(c.d)} · ${c.pend}</button>`).join("");
+  $("deptJump").querySelectorAll("button").forEach(b => b.addEventListener("click", () => {
+    const col = $("board").children[+b.dataset.col]; if (col) $("board").scrollTo({ left: col.offsetLeft - $("board").offsetLeft, behavior: "smooth" });
+    $("deptJump").querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", String(x === b))); }));
+  $("board").innerHTML = cols.length ? cols.map(c => `<section class="col"><header><b>${esc(c.d)}</b><small>${c.pend} with pending courses · ${c.pct}% complete</small><div class="track"><i style="width:${c.pct}%"></i></div></header>
+    <div class="cards">${c.shown.map(g => `<article class="pcard"><div class="row" style="justify-content:space-between;gap:6px"><b>${esc(g.name)}</b>${g.done===g.total ? '<span class="chip c-done">All done</span>' : (g.notStarted ? `<span class="chip c-not">${g.notStarted} not started</span>` : '<span class="chip c-prog">In progress</span>')}</div>
+      <div class="muted">Joined ${esc(nice(g.joined))} · ${g.done} of ${g.total} done</div><div class="track sm"><i style="width:${pctOf(g.done,g.total)}%"></i></div>
+      <details style="margin-top:8px"><summary>${g.total - g.done} unfinished course${g.total-g.done===1?"":"s"}</summary>${courseList(g.courses)}</details></article>`).join("")}</div></section>`).join("")
+    : `<div class="card empty" style="flex:1">${progress.length ? "Nobody has pending courses for these filters." : "No data yet. Click “Update from Moodle”."}</div>`;
+}
+
+// ---------- Upcoming ----------
+function renderUpcoming() {
+  const q = $("uSearch").value.toLowerCase(), dept = $("uDept").value, today = todayISO();
+  $("upSub").textContent = statusMeta.run_date ? `New joiners who haven't had their email yet, as of ${nice(statusMeta.run_date)}. Each person gets one email on their two-week date.` + (currentMode()!=="live" ? ` The system is in ${MODES[currentMode()][0]} mode, so nobody will receive these until you switch to Live.` : "") : "This list fills in after the next update.";
+  const rows = upcomingRows().filter(s => (!q || (s.name+s.email).toLowerCase().includes(q)) && (!dept || (s.department||deptOf(s.email)) === dept));
+  const wk = plusDays(today, 7), wk2 = plusDays(today, 14);
+  const groups = [["Due now (two weeks already passed)", s => s.email_due <= today, "c-not"], ["Within 7 days", s => s.email_due > today && s.email_due <= wk, "c-prog"],
+                  ["In 8–14 days", s => s.email_due > wk && s.email_due <= wk2, "c-grey"], ["Later", s => s.email_due > wk2, "c-grey"]];
+  $("upList").innerHTML = rows.length ? groups.map(([label, fn, cls]) => { const list = rows.filter(fn); if (!list.length) return "";
+    return `<div class="group-h">${label} <span class="chip ${cls}">${list.length}</span></div><div class="card" style="padding:6px 16px"><table class="stack"><thead><tr><th>Employee</th><th>Department</th><th>Email date</th><th>Progress</th><th>Will receive</th><th>Unfinished</th></tr></thead><tbody>` +
+      list.map(s => { const pend = s.pending_courses ? s.pending_courses.split(" | ") : [];
+        return `<tr><td><b>${esc(s.name)}</b><div class="muted">${esc(s.email)}</div></td><td>${esc(s.department||deptOf(s.email)||"–")}</td><td class="num" style="text-align:left">${esc(nice(s.email_due))}</td>
+        <td>${esc(s.completed)} of ${esc(s.total)}<div class="track sm"><i style="width:${pctOf(+s.completed,+s.total)}%"></i></div></td><td>${expectChip(s)}<div class="muted">if nothing changes</div></td>
+        <td>${pend.length ? `<details><summary>${pend.length} course${pend.length>1?"s":""}</summary>${pend.map(c=>`<div class="muted">${esc(c)}</div>`).join("")}</details>` : '<span class="muted">All done</span>'}</td></tr>`; }).join("") + "</tbody></table></div>"; }).join("")
+    : `<div class="card empty">${status.length ? "Nobody is waiting for an email." : "No data yet. Click “Update from Moodle”."}</div>`;
+}
+
+// ---------- Progress report (Excel-style) ----------
+const PCOLS = [ {k:"name",l:"Employee"}, {k:"email",l:"Email"}, {k:"department",l:"Department"}, {k:"course",l:"Course"},
+  {k:"account_created",l:"Joined",date:1}, {k:"course_assigned",l:"Course assigned",date:1}, {k:"progress",l:"Progress",num:1}, {k:"status",l:"Status"} ];
+let pSort = { k:"course_assigned", dir:-1 }, pColF = {}, pLimit = 300;
+const cellText = (c, v) => c.date ? nice(v) : c.num ? (v === "" ? "–" : v + "%") : (v || "(blank)");
+function baseRows() {
+  const from = $("pFrom").value, dept = $("pDept").value, q = $("pSearch").value.toLowerCase().trim(), left = $("pLeft").checked, st = $("pStatus").value, c = cutoff();
+  return progress.filter(r => r.course_assigned >= c && (left || r.left_company !== "yes") && (!dept || r.department === dept) && (!from || r.course_assigned >= from)
+    && (st !== "unfinished" || r.status !== "Completed") && (st !== "notstarted" || r.status === "Not started") && (st !== "inprogress" || r.status === "In progress") && (st !== "done" || r.status === "Completed")
+    && (!q || (r.name+" "+r.email+" "+r.course).toLowerCase().includes(q)));
+}
+function applyColFilters(rows, except) {
+  return rows.filter(r => PCOLS.every(c => c.k === except || !pColF[c.k] || pColF[c.k].has(String(r[c.k] ?? ""))));
+}
+function sortRows(rows) {
+  const c = PCOLS.find(x => x.k === pSort.k) || PCOLS[5], d = pSort.dir;
+  return rows.slice().sort((a,b) => { let x = a[c.k] ?? "", y = b[c.k] ?? "";
+    if (c.num) { x = x === "" ? -1 : +x; y = y === "" ? -1 : +y; return (x - y) * d || a.name.localeCompare(b.name); }
+    return String(x).localeCompare(String(y)) * d || a.name.localeCompare(b.name) || a.course.localeCompare(b.course); });
+}
+function reportRows() { return sortRows(applyColFilters(baseRows())); }
+function renderReport() {
+  $("pNote").textContent = progressMeta ? `Courses assigned from ${nice(cutoff())} onwards, live from Moodle (last updated ${nice(progressMeta)}). Refreshes every day at 9:00 AM, or press “Update from Moodle now”.` : "Press “Update from Moodle now” to load the report.";
+  const rows = reportRows(), n = s => rows.filter(r => r.status === s).length;
+  $("pEmp").textContent = new Set(rows.map(r => r.email)).size; $("pCourses").textContent = rows.length;
+  $("pDone").textContent = rows.length ? pctOf(n("Completed"), rows.length) + "%" : "–"; $("pProg").textContent = n("In progress"); $("pNot").textContent = n("Not started");
+  const active = Object.keys(pColF).length;
+  $("pClear").classList.toggle("hidden", !active);
+  $("pCount").textContent = `${rows.length} row${rows.length===1?"":"s"}` + (active ? ` · ${active} column filter${active>1?"s":""} on` : "") + ` · sorted by ${PCOLS.find(c=>c.k===pSort.k).l.toLowerCase()} (${(() => { const c = PCOLS.find(x=>x.k===pSort.k); return pSort.dir<0 ? (c.date ? "newest first" : c.num ? "highest first" : "Z to A") : (c.date ? "oldest first" : c.num ? "lowest first" : "A to Z"); })()})`;
+  $("pTable").tHead.innerHTML = "<tr>" + PCOLS.map(c => `<th scope="col"><div class="hc"><span>${c.l}${pSort.k===c.k ? (pSort.dir<0?" ↓":" ↑") : ""}</span><button class="fb${pColF[c.k] ? " on" : ""}" data-k="${c.k}" aria-label="Sort and filter ${c.l}">▾</button></div></th>`).join("") + "</tr>";
+  const shown = rows.slice(0, pLimit);
+  $("pTable").tBodies[0].innerHTML = shown.length ? shown.map(r => `<tr><td><b>${esc(r.name)}</b>${r.left_company==="yes" ? ' <span class="chip c-grey">Left</span>' : ""}</td>
+    <td class="muted">${esc(r.email)}</td><td>${esc(r.department||"–")}</td><td class="wrap">${esc(r.course)}</td><td>${esc(nice(r.account_created))}</td><td>${esc(nice(r.course_assigned))}</td>
+    <td class="num">${r.progress === "" ? "–" : esc(r.progress)+"%"}<div class="track sm" style="min-width:70px"><i style="width:${+r.progress||0}%"></i></div></td>
+    <td><span class="chip ${STAT[r.status]||"c-grey"}">${esc(r.status)}</span></td></tr>`).join("")
+    : `<tr><td colspan="${PCOLS.length}" class="empty">${progress.length ? "No rows match these filters." : "No data yet."}</td></tr>`;
+  $("pMore").classList.toggle("hidden", rows.length <= pLimit);
+  $("pMore").textContent = `Show more rows (${rows.length - pLimit} more)`;
+  $("pTable").tHead.querySelectorAll(".fb").forEach(b => b.addEventListener("click", e => { e.stopPropagation(); openFilter(b.dataset.k, b); }));
+}
+function openFilter(k, btn) {
+  const c = PCOLS.find(x => x.k === k), pop = $("fpop");
+  const rows = applyColFilters(baseRows(), k), counts = new Map();
+  for (const r of rows) { const v = String(r[k] ?? ""); counts.set(v, (counts.get(v)||0) + 1); }
+  let vals = [...counts.keys()].sort((a,b) => c.num ? (+a)-(+b) : c.date ? b.localeCompare(a) : a.localeCompare(b));
+  const sel = pColF[k] ? new Set(pColF[k]) : new Set(vals);
+  const asc = c.date ? "Oldest to newest" : c.num ? "Smallest to largest" : "Sort A to Z", desc = c.date ? "Newest to oldest" : c.num ? "Largest to smallest" : "Sort Z to A";
+  pop.innerHTML = `<div class="sorts"><button data-dir="-1">${desc}</button><button data-dir="1">${asc}</button></div>
+    <input id="fpSearch" placeholder="Search ${esc(c.l.toLowerCase())}">
+    <div class="vals" id="fpVals"></div>
+    <div class="row" style="justify-content:space-between"><button id="fpClear">Clear filter</button><button class="primary" id="fpOk">OK</button></div>`;
+  const drawVals = () => { const q = $("fpSearch").value.toLowerCase(), list = vals.filter(v => cellText(c, v).toLowerCase().includes(q));
+    $("fpVals").innerHTML = `<label><input type="checkbox" id="fpAll" ${list.every(v=>sel.has(v)) ? "checked" : ""}> <b>(Select all)</b></label>` +
+      list.map((v,i) => `<label><input type="checkbox" data-i="${vals.indexOf(v)}" ${sel.has(v) ? "checked" : ""}> ${esc(cellText(c, v))}<span class="cnt">${counts.get(v)}</span></label>`).join("");
+    $("fpAll").addEventListener("change", e => { list.forEach(v => e.target.checked ? sel.add(v) : sel.delete(v)); drawVals(); });
+    $("fpVals").querySelectorAll("input[data-i]").forEach(cb => cb.addEventListener("change", () => { const v = vals[+cb.dataset.i]; cb.checked ? sel.add(v) : sel.delete(v); $("fpAll").checked = list.every(x=>sel.has(x)); })); };
+  drawVals();
+  $("fpSearch").addEventListener("input", drawVals);
+  pop.querySelectorAll("[data-dir]").forEach(b => b.addEventListener("click", () => { pSort = { k, dir:+b.dataset.dir }; closeFilter(); renderReport(); }));
+  $("fpClear").addEventListener("click", () => { delete pColF[k]; closeFilter(); renderReport(); });
+  $("fpOk").addEventListener("click", () => { if (vals.every(v => sel.has(v))) delete pColF[k]; else pColF[k] = sel; pLimit = 300; closeFilter(); renderReport(); });
+  pop.classList.remove("hidden");
+  const r = btn.getBoundingClientRect(), w = pop.offsetWidth;
+  pop.style.top = (window.scrollY + r.bottom + 6) + "px";
+  pop.style.left = Math.max(8, Math.min(window.scrollX + r.right - w, window.scrollX + document.documentElement.clientWidth - w - 8)) + "px";
+  $("fpSearch").focus();
+}
+function closeFilter() { $("fpop").classList.add("hidden"); }
+document.addEventListener("click", e => { if (!$("fpop").contains(e.target)) closeFilter(); });
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeFilter(); });
+$("pTable").parentElement.addEventListener("scroll", closeFilter);
+$("pClear").addEventListener("click", () => { pColF = {}; renderReport(); });
+$("pMore").addEventListener("click", () => { pLimit += 300; renderReport(); });
+function setRange(r, btn) {
+  const d = new Date(), iso = x => x.toISOString().slice(0,10);
+  if (r === "all") $("pFrom").value = "";
+  else if (r === "month") $("pFrom").value = iso(new Date(Date.UTC(d.getFullYear(), d.getMonth(), 1)));
+  else $("pFrom").value = iso(new Date(Date.now() - (+r)*864e5));
+  document.querySelectorAll("#pQuick button").forEach(b => b.setAttribute("aria-pressed", String(b === btn)));
+  pLimit = 300; renderReport();
+}
+document.querySelectorAll("#pQuick button").forEach(b => b.addEventListener("click", () => setRange(b.dataset.range, b)));
+$("pFrom").addEventListener("input", () => { document.querySelectorAll("#pQuick button").forEach(b => b.setAttribute("aria-pressed","false")); renderReport(); });
+["pDept","pStatus","pSearch"].forEach(id => $(id).addEventListener("input", () => { pLimit = 300; renderReport(); }));
+$("pLeft").addEventListener("change", renderReport);
+function download(name, head, rows) {
+  const csv = [head.join(",")].concat(rows.map(r => head.map(h => `"${String(r[h] ?? "").replace(/"/g,'""')}"`).join(","))).join("\n");
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], {type:"text/csv"})); a.download = name; a.click();
+}
+$("pDl").addEventListener("click", () => download("onboarding-progress-report.csv", ["name","email","department","course","account_created","course_assigned","progress","status","left_company"], reportRows()));
+
+// ---------- Sent ----------
+function filteredSent() {
+  const q = $("sSearch").value.toLowerCase(), m = $("sMode").value, t = $("sType").value, d = $("sDept").value;
+  return sent.filter(s => (!m || s.mode===m) && (!t || s.email_type===t) && (!d || deptOf(s.email)===d) && (!q || (s.name+s.email).toLowerCase().includes(q)));
+}
+function renderSent() {
+  const rows = filteredSent();
+  $("sTable").tBodies[0].innerHTML = rows.length ? rows.map(s => `<tr><td>${esc(nice(s.date))}</td><td><b>${esc(s.name)}</b></td><td>${esc(deptOf(s.email)||"–")}</td>
+    <td>${esc(s.email)}</td><td>${s.email_type==="reminder" ? '<span class="chip c-prog">Reminder</span>' : '<span class="chip c-done">Congratulations</span>'}</td>
+    <td class="num">${esc(s.completed)} / ${esc(s.total)}</td><td>${s.mode==="live" ? "Employee" : '<span class="chip c-test">Test (to you)</span>'}</td></tr>`).join("")
+    : `<tr><td colspan="7" class="empty">${sent.length ? "No emails match these filters." : "No emails have been sent yet."}</td></tr>`;
+}
+["sSearch","sMode","sType","sDept"].forEach(id => $(id).addEventListener("input", renderSent));
+$("dlBtn").addEventListener("click", () => download("onboarding-emails-sent.csv", ["date","name","email","email_type","completed","total","mode"], filteredSent()));
+["dSearch","dFrom","dTo"].forEach(id => $(id).addEventListener("input", renderBoard)); $("dAll").addEventListener("change", renderBoard);
+["uSearch","uDept"].forEach(id => $(id).addEventListener("input", renderUpcoming));
+
+// ---------- Controls ----------
+function runChip(r) {
+  if (r.status !== "completed") return '<span class="chip c-prog">Running…</span>';
+  return r.conclusion === "success" ? '<span class="chip c-done">Succeeded</span>' : `<span class="chip c-not">${esc(r.conclusion||"Failed")}</span>`;
+}
+function runType(r) {
+  if (r.event === "schedule") return "Daily 9 AM run";
+  return /data|refresh|update/i.test(r.title || "") ? "Update from Moodle" : "Manual run";
+}
+function renderControls() {
+  const mode = currentMode();
+  $("modeCard").className = "card mode " + mode; $("modeBig").textContent = MODES[mode][0];
+  $("modeText").textContent = MODES[mode][1] + (mode==="test" && vars.TEST_EMAIL ? ` (${vars.TEST_EMAIL})` : "");
+  document.querySelectorAll("[data-mode]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.mode === mode)));
+  const active = scheduleOn;
+  $("schedState").innerHTML = active ? '<span class="chip c-done">On, every day at 9:00 AM</span>' : '<span class="chip c-not">Paused</span>';
+  $("pauseBtn").textContent = active ? "Pause daily run" : "Resume daily run";
+  const last = runs[0]; $("lastRun").innerHTML = last ? `${esc(niceTime(last.created_at))} ${runChip(last)}` : "No runs yet";
+  const nx = new Date(); nx.setUTCHours(4,0,0,0); if (nx <= new Date()) nx.setUTCDate(nx.getUTCDate()+1);
+  $("nextRun").textContent = active ? niceTime(nx.toISOString()) : "None while paused";
+  $("sStart").value = vars.START_FROM || ""; $("sDays").value = vars.DAYS || "14"; $("sTest").value = vars.TEST_EMAIL || ""; $("sSummary").value = vars.SUMMARY_EMAIL || ""; $("sCutoff").value = cutoff();
+  $("rTable").tBodies[0].innerHTML = runs.length ? runs.map(r => `<tr><td>${esc(niceTime(r.created_at))}</td><td>${runType(r)}</td><td>${runChip(r)}</td><td><a href="${esc(r.url)}" target="_blank" rel="noopener">Details on GitHub</a></td></tr>`).join("") : '<tr><td colspan="4" class="empty">No runs yet.</td></tr>';
+}
+async function setVars(obj) {
+  await api("set_vars", { vars: obj });
+  for (const [k, v] of Object.entries(obj)) { if (v === null || v === "") delete vars[k]; else vars[k] = v; }
+}
+async function setMode(mode) {
+  try {
+    if (mode === "preview") await setVars({ PREVIEW_ONLY:"yes", TEST_MODE:"yes" });
+    if (mode === "test") await setVars({ TEST_MODE:"yes", PREVIEW_ONLY:"no" });
+    if (mode === "live") await setVars({ TEST_MODE:"no", PREVIEW_ONLY:"no" });
+    renderAll(); toast("Mode changed to " + MODES[mode][0] + ". It applies from the next run.");
+  } catch (e) { toast(e.message, 7000); }
+}
+document.querySelectorAll("[data-mode]").forEach(b => b.addEventListener("click", () => {
+  const m = b.dataset.mode; if (m === currentMode()) return;
+  if (m === "live") {
+    $("liveStart").textContent = nice(vars.START_FROM);
+    const liveDone = new Set(sent.filter(s => s.mode === "live").map(s => s.email));
+    const overdue = status.filter(s => s.email_due <= todayISO() && !liveDone.has(s.email)).length;
+    $("liveWarn").textContent = overdue ? `The last update found ${overdue} people already past their two-week date. They would be emailed on the next run.` : "";
+    $("liveConfirm").value = ""; $("liveYes").disabled = true; $("liveModal").classList.remove("hidden"); $("liveConfirm").focus();
+  } else setMode(m);
+}));
+$("liveConfirm").addEventListener("input", e => $("liveYes").disabled = e.target.value.trim().toUpperCase() !== "LIVE");
+$("liveNo").addEventListener("click", () => $("liveModal").classList.add("hidden"));
+$("liveYes").addEventListener("click", () => { $("liveModal").classList.add("hidden"); setMode("live"); });
+$("saveBtn").addEventListener("click", async () => {
+  const start = $("sStart").value, days = $("sDays").value.trim(), test = $("sTest").value.trim(), sum = $("sSummary").value.trim(), cut = $("sCutoff").value;
+  if (!start) return toast("Please choose a start date.");
+  if (!/^\d+$/.test(days)) return toast("Days must be a whole number, for example 14.");
+  try { $("saveBtn").disabled = true;
+    const ch = {};
+    if (start !== vars.START_FROM) ch.START_FROM = start;
+    if (days !== vars.DAYS) ch.DAYS = days;
+    if (test && test !== vars.TEST_EMAIL) ch.TEST_EMAIL = test;
+    if (sum !== (vars.SUMMARY_EMAIL || "")) ch.SUMMARY_EMAIL = sum || null;
+    if (Object.keys(ch).length) await setVars(ch);
+    if (cut && cut !== cutoff()) {
+      const { error } = await sbc.from("app_settings").upsert({ key: "dashboard_cutoff", value: cut });
+      if (error) throw new Error("Couldn't save the cut-off date: " + error.message);
+      settings.dashboard_cutoff = cut; prepareProgress();
+    }
+    renderAll(); toast("Settings saved. They apply from the next run.");
+  } catch (e) { toast(e.message, 7000); } finally { $("saveBtn").disabled = false; }
+});
+$("pauseBtn").addEventListener("click", async () => {
+  const active = scheduleOn;
+  try { await api("schedule", { on: !active });
+    scheduleOn = !active; renderAll();
+    toast(active ? "Daily run paused. Nothing will run until you resume it." : "Daily run resumed.");
+  } catch (e) { toast(e.message, 7000); }
+});
+
+// ---------- Run / live update ----------
+let polling = false;
+async function startRun(dataOnly) {
+  if (polling) return toast("An update is already running.");
+  const started = Date.now();
+  try {
+    await api("run", { data_only: !!dataOnly });
+  } catch (e) { return toast(e.message, 7000); }
+  polling = true; $("banner").classList.remove("hidden"); ["updBtn","pUpd","runBtn"].forEach(id => $(id).disabled = true);
+  $("bannerText").textContent = dataOnly ? "Fetching the latest progress from Moodle… usually about a minute. No emails are sent." : `Running the full check in ${MODES[currentMode()][0]} mode… usually about a minute.`;
+  try {
+    for (let i = 0; i < 40; i++) {
+      await new Promise(r => setTimeout(r, i === 0 ? 6000 : 8000));
+      const o = await api("overview");
+      const run = (o.runs||[]).find(x => new Date(x.created_at).getTime() >= started - 60000 && x.event === "workflow_dispatch");
+      if (run && run.status === "completed") {
+        await loadAll();
+        toast(run.conclusion === "success" ? (dataOnly ? "Updated from Moodle." : "Run finished.") : "The run failed. See Site administration → Run history for details.", 6000);
+        return;
+      }
+      $("bannerText").textContent = $("bannerText").textContent.replace(/ \(\d+s\)$/, "") + ` (${Math.round((Date.now()-started)/1000)}s)`;
+    }
+    toast("This is taking longer than usual. Click Refresh in a minute.", 7000);
+  } catch (e) { toast(e.message, 7000); }
+  finally { polling = false; $("banner").classList.add("hidden"); ["updBtn","pUpd","runBtn"].forEach(id => $(id).disabled = false); }
+}
+$("updBtn").addEventListener("click", () => startRun(true));
+$("pUpd").addEventListener("click", () => startRun(true));
+$("runBtn").addEventListener("click", () => startRun(false));
+
+// ---------- Email templates ----------
+const tpl = { loaded:false, which:"reminder", data:{} };
+const FIELD_RE = /\{(firstname|lastname|fullname|company|assigneddate|duedate|completed|total|pending|coursetable|pendingtable|moodleurl)\}/g;
+const b64decode = b => new TextDecoder().decode(Uint8Array.from(atob(b.replace(/\s/g,"")), c => c.charCodeAt(0)));
+const b64encode = t => { const bytes = new TextEncoder().encode(t); let s = ""; bytes.forEach(x => s += String.fromCharCode(x)); return btoa(s); };
+async function loadTemplates() {
+  $("tMsg").textContent = "Loading…";
+  try {
+    tpl.data = await api("get_templates");
+    tpl.loaded = true; $("tMsg").textContent = ""; showTemplate();
+  } catch (e) { $("tMsg").textContent = e.message; }
+}
+const toEditor = html => html.replace(FIELD_RE, '<span class="ph" contenteditable="false">{$1}</span>');
+function fromEditor() { const c = $("tBody").cloneNode(true); c.querySelectorAll(".ph").forEach(s => s.replaceWith(document.createTextNode(s.textContent))); return c.innerHTML.replace(/&nbsp;/g, " ").trim() + "\n"; }
+function showTemplate() {
+  const t = tpl.data[tpl.which]; if (!t) return;
+  document.querySelectorAll("[data-tpl]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.tpl === tpl.which)));
+  $("tSubject").value = t.subject; $("tBody").innerHTML = toEditor(t.body); renderPreview();
+}
+function mockTable(courses, brand) {
+  const cell = "padding:10px 12px;border-bottom:1px solid #e5e7eb;", th = "padding:10px 12px;text-align:left;background:#f3f4f6;color:#374151;font-size:13px;text-transform:uppercase;border-bottom:1px solid #e5e7eb;";
+  const col = { "Completed":["#e6f4ea","#1e7e34"], "In progress":["#fff4e0","#a15c00"], "Not started":["#fdeaea","#b02a37"] };
+  return `<table role="presentation" cellspacing="0" cellpadding="0" style="width:100%;border-collapse:collapse;border:1px solid #e5e7eb;font-size:15px;margin:16px 0;"><tr><th style="${th}">Course</th><th style="${th}">Status</th><th style="${th}text-align:right;">Progress</th></tr>` +
+   courses.map(c => `<tr><td style="${cell}font-weight:600;color:${brand};">${esc(c[0])}</td><td style="${cell}"><span style="display:inline-block;padding:3px 10px;border-radius:12px;background:${col[c[1]][0]};color:${col[c[1]][1]};font-size:13px;font-weight:600;">${c[1]}</span></td><td style="${cell}text-align:right;color:#374151;">${c[2]}%</td></tr>`).join("") + "</table>";
+}
+function renderPreview() {
+  const brand = /^#[0-9a-f]{3,6}$/i.test(vars.BRAND_COLOUR || "") ? vars.BRAND_COLOUR : "#1f4e79", company = vars.COMPANY_NAME || "Software Finder", congrats = tpl.which === "congratulations";
+  const courses = congrats ? [["Code of Conduct","Completed",100],["Information Security Basics","Completed",100],["Workplace Health & Safety","Completed",100],["Company Values","Completed",100]]
+    : [["Information Security Basics","Not started",0],["Workplace Health & Safety","In progress",40],["Code of Conduct","Completed",100],["Company Values","Completed",100]];
+  const done = courses.filter(c => c[1] === "Completed").length;
+  const v = { firstname:"Sara", lastname:"Ahmed", fullname:"Sara Ahmed", company, assigneddate:"3 November 2026", duedate:"17 November 2026", completed:String(done), total:String(courses.length), pending:String(courses.length-done), moodleurl:(vars.MOODLE_URL||"")+"/my/courses.php" };
+  const fill = (txt, html) => txt.replace(FIELD_RE, (m,k) => k==="coursetable" ? mockTable(courses, brand) : k==="pendingtable" ? mockTable(courses.filter(c=>c[1]!=="Completed"), brand) : (html ? esc(v[k]) : v[k]));
+  const body = fill(fromEditor(), true), subject = fill($("tSubject").value, false);
+  $("tWarn").classList.toggle("hidden", /\{(coursetable|pendingtable)\}/.test(fromEditor()));
+  $("tPreview").srcdoc = `<!DOCTYPE html><html><body style="margin:0;padding:0;background:#f4f5f7;font-family:Segoe UI,Arial,sans-serif;"><div style="max-width:640px;margin:0 auto;padding:14px 12px 4px;color:#374151;font-size:13px"><b>Subject:</b> ${esc(subject)}</div>
+   <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f4f5f7;padding:12px 0 24px;"><tr><td align="center"><table role="presentation" width="640" cellspacing="0" cellpadding="0" style="max-width:640px;width:100%;background:#fff;border-radius:8px;overflow:hidden;color:#1f2937;">
+   <tr><td style="background:${brand};padding:18px 28px;color:#fff;font-size:18px;font-weight:600;">${esc(company)}</td></tr><tr><td style="padding:28px;font-size:15px;line-height:1.6;">${body}<p style="margin:24px 0;"><span style="display:inline-block;background:${brand};color:#fff;padding:12px 22px;border-radius:6px;font-weight:600;">${congrats?"View my courses":"Go to my courses"}</span></p></td></tr>
+   <tr><td style="padding:16px 28px;background:#f9fafb;color:#6b7280;font-size:12px;">This is an automatic message from ${esc(company)} Learning &amp; Development.</td></tr></table></td></tr></table></body></html>`;
+}
+document.querySelectorAll("[data-tpl]").forEach(b => b.addEventListener("click", () => {
+  const t = tpl.data[tpl.which]; if (t && (fromEditor() !== t.body.trim()+"\n" || $("tSubject").value !== t.subject)) { $("tMsg").textContent = "Save or undo your changes first."; return; }
+  tpl.which = b.dataset.tpl; $("tMsg").textContent = ""; showTemplate();
+}));
+$("tBody").addEventListener("input", renderPreview); $("tSubject").addEventListener("input", renderPreview);
+document.querySelectorAll("[data-cmd]").forEach(b => b.addEventListener("click", () => { $("tBody").focus(); document.execCommand(b.dataset.cmd); renderPreview(); }));
+$("tField").addEventListener("change", e => { const k = e.target.value; if (!k) return; $("tBody").focus(); const table = /table$/.test(k);
+  document.execCommand("insertHTML", false, (table?"<p>":"") + `<span class="ph" contenteditable="false">{${k}}</span>` + (table?"</p>":"&nbsp;")); e.target.value = ""; renderPreview(); });
+$("tUndo").addEventListener("click", () => { showTemplate(); $("tMsg").textContent = "Changes undone."; });
+$("tSave").addEventListener("click", async () => {
+  const t = tpl.data[tpl.which], subject = $("tSubject").value.trim(), body = fromEditor();
+  if (!subject) { $("tMsg").textContent = "Please write a subject line."; return; }
+  try { $("tSave").disabled = true; $("tMsg").textContent = "Saving…";
+    const j = await api("save_template", { which: tpl.which, subject, body, sha: t.sha });
+    t.sha = j.sha; t.subject = subject; t.body = body; $("tMsg").textContent = "Saved. The next emails will use this wording.";
+  } catch (e) { $("tMsg").textContent = e.message; }
+  finally { $("tSave").disabled = false; }
+});
+
+// ---------- Users & access (admins) ----------
+let usersLoaded = false;
+async function loadUsers() {
+  $("uTable").tBodies[0].innerHTML = '<tr><td colspan="5" class="muted">Loading…</td></tr>';
+  try {
+    const { users } = await api("list_users"); usersLoaded = true;
+    users.sort((a,b) => (a.role===b.role ? (a.full_name||a.email).localeCompare(b.full_name||b.email) : a.role==="admin" ? -1 : 1));
+    $("uTable").tBodies[0].innerHTML = users.map(u => `<tr data-id="${esc(u.id)}"><td><b>${esc(u.full_name || "–")}</b>${u.id===me.id ? ' <span class="chip c-done">You</span>' : ""}</td><td>${esc(u.email)}</td>
+      <td><select class="uRole" aria-label="Role for ${esc(u.email)}" ${u.id===me.id ? "disabled" : ""}><option value="viewer" ${u.role!=="admin"?"selected":""}>Viewer</option><option value="admin" ${u.role==="admin"?"selected":""}>Administrator</option></select></td>
+      <td class="muted">${u.last_sign_in_at ? esc(niceTime(u.last_sign_in_at)) : "Never"}</td>
+      <td><div class="row" style="flex-wrap:nowrap"><button class="uReset" data-email="${esc(u.email)}" style="min-height:36px">Reset password</button>${u.id===me.id ? "" : '<button class="uDel" style="min-height:36px">Remove</button>'}</div></td></tr>`).join("");
+    $("uTable").querySelectorAll(".uRole").forEach(sel => sel.addEventListener("change", async () => {
+      const id = sel.closest("tr").dataset.id;
+      try { await api("set_role", { id, role: sel.value }); toast("Role updated."); } catch (e) { toast(e.message, 7000); loadUsers(); } }));
+    $("uTable").querySelectorAll(".uReset").forEach(b => b.addEventListener("click", () => openPw(b.closest("tr").dataset.id, b.dataset.email)));
+    $("uTable").querySelectorAll(".uDel").forEach(b => b.addEventListener("click", async () => {
+      if (b.dataset.armed !== "1") { b.dataset.armed = "1"; b.textContent = "Click again to remove"; b.classList.add("primary"); setTimeout(() => { b.dataset.armed = ""; b.textContent = "Remove"; b.classList.remove("primary"); }, 4000); return; }
+      try { await api("delete_user", { id: b.closest("tr").dataset.id }); toast("Access removed."); loadUsers(); } catch (e) { toast(e.message, 7000); } }));
+  } catch (e) { $("uTable").tBodies[0].innerHTML = `<tr><td colspan="5" class="warn">${esc(e.message)}</td></tr>`; }
+}
+const makePassword = () => { const c = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789"; const a = new Uint32Array(12); crypto.getRandomValues(a); return [...a].map(x => c[x % c.length]).join(""); };
+$("nuGen").addEventListener("click", () => { $("nuPass").value = makePassword(); });
+$("nuAdd").addEventListener("click", async () => {
+  const full_name = $("nuName").value.trim(), email = $("nuEmail").value.trim(), role = $("nuRole").value, password = $("nuPass").value.trim() || makePassword();
+  $("nuMsg").textContent = "Adding…"; $("nuAdd").disabled = true;
+  try {
+    await api("create_user", { full_name, email, role, password });
+    $("nuMsg").textContent = "Done."; $("nuCreds").classList.remove("hidden");
+    $("nuCredsText").textContent = `Hi ${full_name || ""},\n\nYou now have access to the L&D onboarding dashboard.\nLink: ${location.origin + location.pathname}\nEmail: ${email}\nTemporary password: ${password}\n\nAfter signing in, please choose your own password with "Change password" in the menu.`;
+    ["nuName","nuEmail","nuPass"].forEach(id => $(id).value = ""); loadUsers();
+  } catch (e) { $("nuMsg").textContent = e.message; }
+  finally { $("nuAdd").disabled = false; }
+});
+$("nuCopy").addEventListener("click", async () => { try { await navigator.clipboard.writeText($("nuCredsText").textContent); toast("Copied. Paste it into Teams or an email."); } catch (e) { toast("Select the text and copy it."); } });
+
+// ---------- Change / reset password ----------
+let pwTarget = null;
+function openPw(userId, email) {
+  pwTarget = userId || null;
+  $("pwTitle").textContent = userId ? "Reset password" : "Change your password";
+  $("pwFor").textContent = userId ? `For ${email}. Tell them the new password; they can change it after signing in.` : "";
+  $("pwNew").value = ""; $("pwNew2").value = ""; $("pwMsg").textContent = ""; $("pwModal").classList.remove("hidden"); $("pwNew").focus();
+}
+$("pwBtn").addEventListener("click", () => openPw(null));
+$("pwCancel").addEventListener("click", () => $("pwModal").classList.add("hidden"));
+$("pwSave").addEventListener("click", async () => {
+  const a = $("pwNew").value, b = $("pwNew2").value;
+  if (a.length < 8) return $("pwMsg").textContent = "Use at least 8 characters.";
+  if (a !== b) return $("pwMsg").textContent = "The two passwords don't match.";
+  try {
+    if (pwTarget) await api("reset_password", { id: pwTarget, password: a });
+    else { const { error } = await sbc.auth.updateUser({ password: a }); if (error) throw new Error(error.message); }
+    $("pwModal").classList.add("hidden"); toast("Password saved.");
+  } catch (e) { $("pwMsg").textContent = e.message; }
+});
+
+// ---------- Navigation ----------
+const PAGES = ["overview","departments","upcoming","report","sent","admin"];
+function go(page) {
+  if (page === "admin" && !isAdmin) page = "overview";
+  document.querySelectorAll(".page").forEach(p => p.classList.toggle("hidden", p.id !== "page-" + page));
+  document.querySelectorAll("#nav button").forEach(b => b.dataset.page === page ? b.setAttribute("aria-current","page") : b.removeAttribute("aria-current"));
+  try { if (location.hash !== "#" + page) history.replaceState(null, "", "#" + page); } catch(e) {}
+  window.scrollTo(0, 0);
+}
+function goSub(sub) {
+  document.querySelectorAll("[data-sub]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.sub === sub)));
+  ["controls","templates","users"].forEach(x => $("sub-" + x).classList.toggle("hidden", x !== sub));
+  if (sub === "templates" && !tpl.loaded) loadTemplates();
+  if (sub === "users" && !usersLoaded) loadUsers();
+}
+document.querySelectorAll("#nav button").forEach(b => b.addEventListener("click", () => go(b.dataset.page)));
+document.querySelectorAll("[data-go]").forEach(b => b.addEventListener("click", () => go(b.dataset.go)));
+document.querySelectorAll("[data-sub]").forEach(b => b.addEventListener("click", () => goSub(b.dataset.sub)));
+
+// ---------- Sign in / out ----------
+function showConnect(msg) {
+  $("connect").classList.remove("hidden"); document.querySelectorAll(".page").forEach(p => p.classList.add("hidden"));
+  $("nav").classList.add("hidden"); $("sideFoot").classList.add("hidden"); $("connectMsg").textContent = msg || "";
+}
+let shown = false;
+function showApp() {
+  $("connect").classList.add("hidden"); $("nav").classList.remove("hidden"); $("sideFoot").classList.remove("hidden");
+  $("whoami").innerHTML = `${esc(me.full_name || me.email)}<small>${isAdmin ? "Administrator" : "Viewer"}</small>`;
+  if (!shown) { shown = true; const h = (location.hash||"").slice(1); go(PAGES.includes(h) ? h : "overview"); }
+}
+async function startSession(user) {
+  const { data: prof, error } = await sbc.from("profiles").select("id, email, full_name, role").eq("id", user.id).maybeSingle();
+  if (error || !prof) { await sbc.auth.signOut(); return showConnect("Your account doesn't have access to this dashboard yet. Ask the L&D team."); }
+  me = prof; isAdmin = prof.role === "admin";
+  document.body.classList.toggle("is-admin", isAdmin);
+  await loadAll();
+}
+$("signInForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  const email = $("siEmail").value.trim(), password = $("siPass").value;
+  if (!email || !password) return $("connectMsg").textContent = "Enter your email and password.";
+  $("signInBtn").disabled = true; $("connectMsg").textContent = "Signing in…";
+  try {
+    const { data, error } = await sbc.auth.signInWithPassword({ email, password });
+    if (error) throw new Error(/invalid/i.test(error.message) ? "That email and password don't match." : error.message);
+    $("siPass").value = ""; $("connectMsg").textContent = ""; await startSession(data.user);
+  } catch (err) { $("connectMsg").textContent = err.message; }
+  finally { $("signInBtn").disabled = false; }
+});
+$("refreshBtn").addEventListener("click", loadAll);
+$("signOutBtn").addEventListener("click", async () => {
+  await sbc.auth.signOut(); me = null; isAdmin = false; shown = false; vars = {}; usersLoaded = false; tpl.loaded = false;
+  document.body.classList.remove("is-admin"); showConnect("You've signed out.");
+});
+(async () => {
+  if (!sbc) { $("notConfigured").classList.remove("hidden"); return; }
+  const { data } = await sbc.auth.getSession();
+  if (data && data.session) await startSession(data.session.user); else showConnect();
+})();
+}
+</script>
+</body>
+</html>
